@@ -39,13 +39,18 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   - Bicycle Power (device type 11): instant power (W) via power-only pages,
     cadence via crank event data (csc_converter).
   - Bike Speed (BSC 0x79): wheel revolutions + event time.
-  - Common battery page on both: the BRIDGE BOARD's battery (bike
-    battery_soc goes to the debug log only - the Kiox already shows it, and
-    sensor battery does not reach the FIT file anyway).
-- RadiANT references for this phase: samples/csc_sensor (dual-radio example),
-  apps/power_meter (ANT+ bike power master), radiant/hw/... radio backends.
-  Per its README: add only the west module, never `import:` its own
-  west.yml.
+  - Common battery page on the POWER master only: the BRIDGE BOARD's
+    battery (bike battery_soc goes to the debug log only - the Kiox already
+    shows it, and sensor battery does not reach the FIT file anyway).
+    Not on the 0x79 speed channel: RadiANT's combined page fills every
+    message slot, so it has no background rotation for page 82. Decided:
+    battery on the speed sensor is not needed.
+- RadiANT references for this phase (v1.3.0 has no samples/csc_sensor):
+  radiant/samples/hr_transmitter (master TX pattern), apps/power_meter
+  (ANT+ bike power master), radiant/src/radiant_radio_*.c (radio backends),
+  radiant/include/radiant/radiant_sensor_power.h and radiant_sensor_csc.h
+  (the publisher APIs the app feeds). Per its README: add only the west
+  module, never `import:` its own west.yml.
 
 ## Phase 3 - LDI central
 

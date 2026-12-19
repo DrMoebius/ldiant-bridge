@@ -21,18 +21,36 @@ Pre-alpha, Phase 1 (host-testable protocol core):
   wheel/crank revolution counters and event timestamps the ANT+ profiles need.
 - `tests/` - host unit tests, no SDK required.
 
-Phase 2 (Zephyr app: BLE central + ANT+ masters via the RadiANT module)
-follows. Target board: any nRF52840; built against nRF Connect SDK v3.4.3.
+Phase 2 (Zephyr app: ANT+ masters via the RadiANT module, dummy data, no BLE
+yet) lives in `apps/ldi_bridge/`: a Bicycle Power master (0x0B, 200 W / 90 rpm
+dummy, battery page 82) and a Bike Speed/Cadence master (0x79, 25 km/h dummy),
+fed through the Phase 1 pipeline (`ldi_state` -> `csc_converter`) by a 1 s
+timer. Phase 3 adds the BLE central via the `dual.conf` overlay. Target board:
+any nRF52840; built against nRF Connect SDK v3.4.3.
 
 ## Run the tests
 
     cd tests && make test
 
-## Build (Phase 2, once the app lands)
+## Build (Phase 2)
+
+In a workspace created from this repo's manifest (RadiANT comes in as a west
+project via `west.yml`):
 
     west init -m https://github.com/DrMoebius/ldiant-bridge
     west update
-    west build -b nrf52840dk/nrf52840 ldiant-bridge/apps/ldi_bridge -- -DEXTRA_CONFIG_FILE=ldiant-bridge/apps/ldi_bridge/dual.conf
+    west build -b nrf52840dk/nrf52840 ldiant-bridge/apps/ldi_bridge
+
+Or against an existing NCS v3.4.3 workspace with RadiANT v1.3.0 cloned at
+`modules/lib/radiant` (the app appends the module itself; override with
+`-DRADIANT_MODULE_DIR=<path>` if it lives elsewhere):
+
+    cd /opt/nordic/ncs/v3.4.3
+    west build -b nrf52840dk/nrf52840 ~/git/ldiant-bridge/apps/ldi_bridge \
+      -d ~/git/ldiant-bridge/build/ldi_bridge
+
+Phase 2 builds with `prj.conf` only (no BLE). Phase 3 adds:
+`-- -DEXTRA_CONF_FILE=dual.conf`.
 
 ## Credits
 
