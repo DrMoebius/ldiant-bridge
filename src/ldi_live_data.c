@@ -146,13 +146,17 @@ bool ldi_live_data_decode(struct ldi_live_data *out, const uint8_t *buf, size_t 
 			break;
 		}
 
-		case LDI_FIELD_RIDER_POWER:
+		case LDI_FIELD_RIDER_POWER: {
+			uint32_t v;
+
 			if (wire != LDI_WT_VARINT ||
-			    !ldi_pb_read_u32(&b, 65535u, &out->rider_power)) {
+			    !ldi_pb_read_u32(&b, 65535u, &v)) {
 				return false;
 			}
+			out->rider_power = (uint16_t)v;
 			out->has_rider_power = true;
 			break;
+		}
 
 		case LDI_FIELD_AMBIENT_BRIGHTNESS:
 			if (wire != LDI_WT_VARINT ||
@@ -162,13 +166,17 @@ bool ldi_live_data_decode(struct ldi_live_data *out, const uint8_t *buf, size_t 
 			out->has_ambient_brightness = true;
 			break;
 
-		case LDI_FIELD_BATTERY_SOC:
+		case LDI_FIELD_BATTERY_SOC: {
+			uint32_t v;
+
 			if (wire != LDI_WT_VARINT ||
-			    !ldi_pb_read_u32(&b, 100u, &out->battery_soc)) {
+			    !ldi_pb_read_u32(&b, 100u, &v)) {
 				return false;
 			}
+			out->battery_soc = (uint8_t)v;
 			out->has_battery_soc = true;
 			break;
+		}
 
 		case LDI_FIELD_TIME: {
 			uint64_t v;
@@ -189,13 +197,17 @@ bool ldi_live_data_decode(struct ldi_live_data *out, const uint8_t *buf, size_t 
 			out->has_odometer = true;
 			break;
 
-		case LDI_FIELD_BIKE_LIGHT:
+		case LDI_FIELD_BIKE_LIGHT: {
+			uint32_t v;
+
 			if (wire != LDI_WT_VARINT ||
-			    !ldi_pb_read_u32(&b, 2u, &out->bike_light)) {
+			    !ldi_pb_read_u32(&b, 2u, &v)) {
 				return false;
 			}
+			out->bike_light = (uint8_t)v;
 			out->has_bike_light = true;
 			break;
+		}
 
 		case LDI_FIELD_SYSTEM_LOCKED:
 		case LDI_FIELD_CHARGER_CONNECTED:

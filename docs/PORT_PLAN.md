@@ -1,20 +1,34 @@
 # Port plan (LDI -> ANT+ on one nRF52840)
 
 Goal: Bosch Smart System eBike (LDI over BLE) -> ANT+ Bicycle Power + Bike
-Speed/Cadence sensors, for a fenix 6S. No ANT SoftDevice, no Garmin license:
-RadiANT (Apache-2.0) provides the ANT+ link layer and BLE plumbing as a Zephyr
-module.
+Speed/Cadence sensors, for a Garmin fenix 6S. No ANT SoftDevice, no Garmin
+license: RadiANT (Apache-2.0) provides the ANT+ link layer and BLE plumbing
+as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
+
+## Development workflow
+
+- Build/flash/debug happens locally (macOS, VS Code, nRF Connect extension,
+  Mistral Vibe Code agent) against this repo.
+- The Vibe Work assistant that authored Phase 1 has READ-only GitHub access:
+  it can review pushed code, issues and build logs, but cannot push. Design
+  questions, protocol research and the weekly BEStie/RadiANT repo watch stay
+  with it (its Knowledge holds the full project history).
+- Build-error iteration: run `west build`, paste errors into the Code agent
+  or a GitHub issue titled "build fails: ...".
 
 ## Phase 1 - protocol core (host-testable, no SDK) - DONE
 
-- `ldi_live_data`: hand-rolled proto3 decoder for `com.bosch.ebike.LiveData`.
+- `src/ldi_live_data.[ch]`: hand-rolled proto3 decoder for
+  `com.bosch.ebike.LiveData` (no nanopb dependency).
   LDI facts: 128-bit base UUID E4CCDBE2-2A2A-B481-E911-A2EA-..., service
   0xEB20, characteristic 0xEB21 (notify + read). Reference: BEStie
   `src/ble/ble_ldi_c/` (GPL-3.0).
-- `ldi_state`: partial-update merge, ported from BEStie ebike_state_mgr.
-- `csc_converter`: rpm/km-h -> cumulative revolution counters + event
-  timestamps, ported from BEStie (constants are ride-tested; see file header).
-- `tests/`: host unit tests.
+- `src/ldi_state.[ch]`: partial-update merge, ported from BEStie
+  ebike_state_mgr.
+- `src/csc_converter.[ch]`: rpm/km-h -> cumulative revolution counters +
+  event timestamps, ported from BEStie (constants are ride-tested; see file
+  header).
+- `tests/`: host unit tests. Run: `cd tests && make test`.
 
 ## Phase 2 - Zephyr app skeleton (ANT+ side first)
 
@@ -25,9 +39,13 @@ module.
   - Bicycle Power (device type 11): instant power (W) via power-only pages,
     cadence via crank event data (csc_converter).
   - Bike Speed (BSC 0x79): wheel revolutions + event time.
-  - Common battery page on both: the BRIDGE BOARD's battery (bike battery_soc
-    goes to the debug log only - the Kiox already shows it, and sensor
-    battery does not reach the FIT file anyway).
+  - Common battery page on both: the BRIDGE BOARD's battery (bike
+    battery_soc goes to the debug log only - the Kiox already shows it, and
+    sensor battery does not reach the FIT file anyway).
+- RadiANT references for this phase: samples/csc_sensor (dual-radio example),
+  apps/power_meter (ANT+ bike power master), radiant/hw/... radio backends.
+  Per its README: add only the west module, never `import:` its own
+  west.yml.
 
 ## Phase 3 - LDI central
 
@@ -38,6 +56,8 @@ module.
   app (bike pairs to the bridge; bike is GATT server, bridge is central).
 - Connection params: zero slave latency on the bike link (LDI notification
   latency matters; BEStie enforces the same).
+- Note: RadiANT v1.3.0 ships a BLE central module (radiant_ble_central)
+  with FTMS/CPS/CSCS encoders; reuse its central plumbing where possible.
 
 ## Phase 4 - bring-up, tuning, ride testing
 
@@ -48,11 +68,10 @@ module.
 
 - Assist mode / motor power / range: not present in LDI at all.
 - LEV profile: fenix 6S cannot consume it; LEV also lacks rider power.
-- FTMS output: unnecessary for the fenix (no BLE FTMS support); RadiANT's BLE
-  CPS/CSCS/FTMS encoders could be added later for head units.
+- FTMS output: unnecessary for the fenix (no BLE FTMS support); RadiANT's
+  BLE CPS/CSCS/FTMS encoders could be added later for other head units.
 
-## Repo/flow notes
+## License
 
-- GitHub connector is read-only for contents: commits are pushed by the
-  owner; build errors travel back as issues or pasted logs.
-- License: GPL-3.0-or-later (BEStie-derived code). Proto file Apache-2.0.
+GPL-3.0-or-later (BEStie-derived code ported: csc_converter, state mgr).
+Proto file stays Apache-2.0 (Bosch). See README.md Credits section.

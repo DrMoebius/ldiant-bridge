@@ -40,16 +40,16 @@ static void test_decode_full_message(void)
 	 *   field 10 (battery_soc=87):      50 57
 	 *   field 12 (odometer=123456):     60 C0 C4 07
 	 *   field 17 (bike_light=ON):       88 01 02
-	 *   field 21 (system_locked=true):  A8 01
+	 *   field 21 (system_locked=true):  A8 01 01
 	 */
 	static const uint8_t msg[] = {
 		0x08, 0xD2, 0x09,
-		0x10, 0xFB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01,
+		0x10, 0xFB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01,
 		0x28, 0xFA, 0x01,
 		0x50, 0x57,
 		0x60, 0xC0, 0xC4, 0x07,
 		0x88, 0x01, 0x02,
-		0xA8, 0x01,
+		0xA8, 0x01, 0x01,
 	};
 	struct ldi_live_data m;
 
@@ -125,9 +125,12 @@ static void test_converter_speed(void)
 	CHECK(d.wheel_event_time_csc == 0xFFFF);
 	CHECK(d.wheel_event_time_power == 0xFFFF);
 
-	/* resuming re-primes the counter without phantom revolutions */
+	/* Resuming after a pause longer than SPEED_TIMEOUT_MS (1500 ms)
+	 * re-primes the counter without phantom revolutions. A resume
+	 * within the timeout integrates across the gap instead - that is
+	 * the BEStie reference behavior, kept deliberately. */
 	uint16_t revs_before = d.wheel_revolutions;
-	ldi_csc_process_speed(25.0f, 32000);
+	ldi_csc_process_speed(25.0f, 33000);
 	ldi_csc_get(&d);
 	CHECK(d.wheel_revolutions == (uint16_t)(revs_before + 1));
 	CHECK(d.wheel_event_time_csc != 0xFFFF);
