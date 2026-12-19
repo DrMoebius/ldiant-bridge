@@ -1,0 +1,50 @@
+/*
+ * Flash layout for the Adafruit-style UF2 bootloader when a SoftDevice
+ * S140 v7 (e.g. 7.3.0) is installed - as on nice!nano boards flashed per
+ * the BEStie manual.
+ *
+ * This bootloader does not jump to a fixed address: it reads the installed
+ * SoftDevice's size field (SD_SIZE_GET(MBR_SIZE), flash address 0x3008) and
+ * jumps to the first page after the SoftDevice. S140 7.3.0 ends at 0x27000
+ * (size field reads 0x27000), so the application must be linked at 0x27000.
+ *
+ * The promicro_nrf52840/nrf52840/uf2 target defaults to the S140 v6 layout
+ * (nrf52840_partition_uf2_sdv6.dtsi, application at 0x26000). With an S140
+ * v7 installed the bootloader jumps one page past that into the middle of
+ * the image and the app never runs. This overlay switches to the v7 layout
+ * (same geometry as zephyr's nrf52840_partition_uf2_sdv7.dtsi).
+ *
+ * Node deletion by label is only accepted at the overlay root, hence the
+ * /delete-node/ lines below sit outside &flash0.
+ */
+
+/delete-node/ &reserved_partition_0;
+/delete-node/ &code_partition;
+/delete-node/ &storage_partition;
+/delete-node/ &boot_partition;
+
+&flash0 {
+	partitions {
+		reserved_partition_0: partition@0 {
+			label = "SoftDevice";
+			read-only;
+			reg = <0x00000000 0x00027000>;
+		};
+
+		code_partition: partition@27000 {
+			label = "Application";
+			reg = <0x00027000 0x000c5000>;
+		};
+
+		storage_partition: partition@ec000 {
+			label = "Storage";
+			reg = <0x000ec000 0x00008000>;
+		};
+
+		boot_partition: partition@f4000 {
+			label = "UF2";
+			read-only;
+			reg = <0x000f4000 0x0000c000>;
+		};
+	};
+};

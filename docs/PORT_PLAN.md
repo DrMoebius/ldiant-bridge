@@ -30,10 +30,29 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   header).
 - `tests/`: host unit tests. Run: `cd tests && make test`.
 
-## Phase 2 - Zephyr app skeleton (ANT+ side first)
+## Phase 2 - Zephyr app skeleton (ANT+ side first) - WORKBENCH DONE
 
-- `apps/ldi_bridge/`: prj.conf + dual.conf (BLE central + ANT+ concurrent),
-  board targets: nrf52840dk first.
+- `apps/ldi_bridge/`: prj.conf + dual.conf (BLE central + ANT+ concurrent).
+  Dev board is a nice!nano/Pro-Micro nRF52840 clone (not the DK): Adafruit-style
+  UF2 bootloader (volume NICENANO) + SoftDevice S140 7.3.0, flashed per the
+  BEStie manual - the bootloader runs on top of the SD, so the SD must stay.
+  Build target: `promicro_nrf52840/nrf52840/uf2`.
+- FLASH LAYOUT (hard-won, do not regress): this bootloader jumps to the first
+  page after the installed SoftDevice - it reads the SD size field at flash
+  0x3008 at runtime (S140 7.3.0 => app at 0x27000), not a fixed offset. The
+  promicro uf2 target defaults to the S140 v6 layout (app at 0x26000); with
+  S140 7.3.0 installed that one-page mismatch means the app never runs
+  (symptoms: no USB port, fenix hears nothing, red LED flickers - the flicker
+  is the bootloader's own 300 ms breathing pattern during its reset loop, not
+  app code). Fix: `apps/ldi_bridge/boards/promicro_nrf52840_nrf52840_uf2.overlay`
+  switches the target to the sdv7 layout (app at 0x27000). Any image flashed to
+  this board - including RadiANT release UF2s, which are linked at 0x26000 -
+  must be linked at the installed SD's end address.
+- Workbench result: fenix 6S pairs with both dummy masters (Bicycle Power ID
+  12345, 200 W / 90 rpm; BSC ID 12346, 25 km/h). In app mode the red LED stays
+  dark (P0.15; blue LED is the charge indicator). Console is UART0
+  (TX P0.09, RX P0.10); no USB CDC in the app and no serial adapter available,
+  so bring-up debug signals are the fenix and the LED.
 - ANT+ masters up early with dummy data so the fenix can pair on the
   workbench before the bike link works:
   - Bicycle Power (device type 11): instant power (W) via power-only pages,

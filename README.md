@@ -52,6 +52,14 @@ Or against an existing NCS v3.4.3 workspace with RadiANT v1.3.0 cloned at
 Phase 2 builds with `prj.conf` only (no BLE). Phase 3 adds:
 `-- -DEXTRA_CONF_FILE=dual.conf`.
 
+For the nice!nano/Pro-Micro clone dev board (Adafruit-style UF2 bootloader +
+SoftDevice S140 7.3.0), build for `promicro_nrf52840/nrf52840/uf2` instead -
+the app carries `boards/promicro_nrf52840_nrf52840_uf2.overlay`, which links
+the app at 0x27000 (the end of S140 7.3.0) because this bootloader jumps to
+the first page after the installed SoftDevice, not a fixed offset. Flash the
+generated `zephyr.uf2` by copying it to the NICENANO drive after a
+double-tap reset. See docs/PORT_PLAN.md "FLASH LAYOUT" for the full story.
+
 ## Credits
 
 - **BEStie** (GPL-3.0) by Michał Lower (keton),
