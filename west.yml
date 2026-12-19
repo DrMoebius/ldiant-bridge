@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# West workspace manifest for ldi-bridge.
+#
+# Usage:
+#   west init -m https://github.com/DrMoebius/ldiant-bridge
+#   west update
+#
+# NCS version follows the pin RadiANT develops against (v3.4.3).
+# Per RadiANT's README: add the project itself, do NOT `import:` its west.yml
+# (that would pull in all of its test/dev dependencies).
+
+manifest:
+  projects:
+    - name: sdk-nrf
+      url: https://github.com/nrfconnect/sdk-nrf
+      revision: v3.4.3
+      import: true
+    - name: radiant
+      url: https://github.com/winedarksea/RadiANT
+      revision: v1.3.0
+      path: modules/lib/radiant
+  self:
+    path: ldiant-bridge
