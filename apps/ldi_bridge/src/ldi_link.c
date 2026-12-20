@@ -288,6 +288,15 @@ static void kick_flow(void)
 		return;
 	}
 
+	/* Everything GATT waits for an encrypted link: the LDI characteristics
+	 * require security mode 1 level 2 (spec 2.1.7), and the eBike's GATT
+	 * server refuses operations on an unencrypted link (discovery would
+	 * complete empty and look like "no LDI service"). The eBike initiates
+	 * pairing right after connecting; security_changed kicks the flow. */
+	if (!secured) {
+		return;
+	}
+
 	if (!mtu_done) {
 		rc = bt_gatt_exchange_mtu(conn, &mtu_params);
 		if (rc == 0) {
@@ -343,12 +352,6 @@ static void kick_flow(void)
 
 	if (!discovery_done) {
 		return; /* CCC discovery in flight */
-	}
-
-	/* Read and subscribe need an encrypted link (spec 2.1.7: the LDI
-	 * characteristics require security mode 1 level 2). */
-	if (!secured) {
-		return;
 	}
 
 	if (!read_done) {
@@ -457,7 +460,8 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 	k_work_cancel_delayable(&adv_work);
 	mtu_done = false;
 	discovery_done = false;
-	secured = false;
+	/* A bonded reconnect may already be encrypted at this point. */
+	secured = bt_conn_get_security(conn) >= BT_SECURITY_L2;
 	read_done = false;
 	subscribed = false;
 	svc_end_handle = 0u;
