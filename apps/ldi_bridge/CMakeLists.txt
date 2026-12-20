@@ -7,8 +7,13 @@
 #
 # Build from the NCS workspace (RadiANT v1.3.0 cloned at modules/lib/radiant):
 #   cd /opt/nordic/ncs/v3.4.3
-#   west build -b nrf52840dk/nrf52840 /Users/michael/git/ldiant-bridge/apps/ldi_bridge \
+#   west build -b promicro_nrf52840/nrf52840/uf2 /Users/michael/git/ldiant-bridge/apps/ldi_bridge \
 #     -d /Users/michael/git/ldiant-bridge/build/ldi_bridge
+# Output: zephyr.uf2 in the build dir (CONFIG_BUILD_OUTPUT_UF2 - the build runs
+# uf2conv itself, no manual conversion). With this workspace's default sysbuild
+# it lands at <build-dir>/ldi_bridge/zephyr/zephyr.uf2 (--no-sysbuild gives
+# <build-dir>/zephyr/zephyr.uf2). Double-tap reset on the board, then drag the
+# .uf2 onto the NICENANO drive.
 
 cmake_minimum_required(VERSION 3.20.0)
 

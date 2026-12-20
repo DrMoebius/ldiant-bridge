@@ -1,7 +1,7 @@
 /*
- * Flash layout for the Adafruit-style UF2 bootloader when a SoftDevice
- * S140 v7 (e.g. 7.3.0) is installed - as on nice!nano boards flashed per
- * the BEStie manual.
+ * Flash layout for the Adafruit-style UF2 bootloader with SoftDevice
+ * S140 7.3.0 installed - this nice!nano clone was flashed per the BEStie
+ * manual, and the dump of its flash confirms 7.3.0 (info struct at 0x3000).
  *
  * This bootloader does not jump to a fixed address: it reads the installed
  * SoftDevice's size field (SD_SIZE_GET(MBR_SIZE), flash address 0x3008) and

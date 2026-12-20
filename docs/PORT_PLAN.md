@@ -50,9 +50,11 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   must be linked at the installed SD's end address.
 - Workbench result: fenix 6S pairs with both dummy masters (Bicycle Power ID
   12345, 200 W / 90 rpm; BSC ID 12346, 25 km/h). In app mode the red LED stays
-  dark (P0.15; blue LED is the charge indicator). Console is UART0
-  (TX P0.09, RX P0.10); no USB CDC in the app and no serial adapter available,
-  so bring-up debug signals are the fenix and the LED.
+  dark (P0.15; blue LED is the charge indicator). Console is USB CDC ACM on
+  the USB-C port - the promicro target's board default (cdc_acm_serial
+  devicetree include + Kconfig) routes printk there; verified by reading the
+  boot banner from /dev/cu.usbmodem* on the Mac. Bring-up debug signals: the
+  fenix, the red LED, and the USB serial log.
 - ANT+ masters up early with dummy data so the fenix can pair on the
   workbench before the bike link works:
   - Bicycle Power (device type 11): instant power (W) via power-only pages,

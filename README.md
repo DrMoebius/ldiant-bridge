@@ -34,31 +34,38 @@ any nRF52840; built against nRF Connect SDK v3.4.3.
 
 ## Build (Phase 2)
 
+The dev board is a nice!nano/Pro-Micro nRF52840 clone (Adafruit-style UF2
+bootloader + SoftDevice S140 7.3.0), so the target is
+`promicro_nrf52840/nrf52840/uf2`. The app carries
+`boards/promicro_nrf52840_nrf52840_uf2.overlay`, which links the app at
+0x27000 (the end of S140 7.3.0) because this bootloader jumps to the first
+page after the installed SoftDevice, not a fixed offset - see
+docs/PORT_PLAN.md "FLASH LAYOUT".
+
 In a workspace created from this repo's manifest (RadiANT comes in as a west
 project via `west.yml`):
 
     west init -m https://github.com/DrMoebius/ldiant-bridge
     west update
-    west build -b nrf52840dk/nrf52840 ldiant-bridge/apps/ldi_bridge
+    west build -b promicro_nrf52840/nrf52840/uf2 ldiant-bridge/apps/ldi_bridge
 
 Or against an existing NCS v3.4.3 workspace with RadiANT v1.3.0 cloned at
 `modules/lib/radiant` (the app appends the module itself; override with
 `-DRADIANT_MODULE_DIR=<path>` if it lives elsewhere):
 
     cd /opt/nordic/ncs/v3.4.3
-    west build -b nrf52840dk/nrf52840 ~/git/ldiant-bridge/apps/ldi_bridge \
+    west build -b promicro_nrf52840/nrf52840/uf2 ~/git/ldiant-bridge/apps/ldi_bridge \
       -d ~/git/ldiant-bridge/build/ldi_bridge
+
+The build outputs `zephyr.uf2` in the build dir itself
+(`CONFIG_BUILD_OUTPUT_UF2` - no uf2conv step needed). With this workspace's
+default sysbuild it lands one domain level deeper, at
+`<build-dir>/ldi_bridge/zephyr/zephyr.uf2` (`--no-sysbuild` gives the flat
+`<build-dir>/zephyr/zephyr.uf2`). Double-tap reset on the board, then drag
+the .uf2 onto the NICENANO drive.
 
 Phase 2 builds with `prj.conf` only (no BLE). Phase 3 adds:
 `-- -DEXTRA_CONF_FILE=dual.conf`.
-
-For the nice!nano/Pro-Micro clone dev board (Adafruit-style UF2 bootloader +
-SoftDevice S140 7.3.0), build for `promicro_nrf52840/nrf52840/uf2` instead -
-the app carries `boards/promicro_nrf52840_nrf52840_uf2.overlay`, which links
-the app at 0x27000 (the end of S140 7.3.0) because this bootloader jumps to
-the first page after the installed SoftDevice, not a fixed offset. Flash the
-generated `zephyr.uf2` by copying it to the NICENANO drive after a
-double-tap reset. See docs/PORT_PLAN.md "FLASH LAYOUT" for the full story.
 
 ## Credits
 
