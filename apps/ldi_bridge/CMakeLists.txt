@@ -51,3 +51,10 @@ target_sources(app PRIVATE
   ../../src/ldi_state.c
   ../../src/csc_converter.c
 )
+
+# Phase 3 BLE link layer (GAP peripheral + GATT client, ldi_link.c).
+# Only built with Bluetooth enabled (dual.conf); plain bench builds have
+# no BT host stack to link against.
+if(CONFIG_BT)
+  target_sources(app PRIVATE src/ldi_link.c)
+endif()

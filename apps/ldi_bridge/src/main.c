@@ -1,7 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * ldi_bridge Phase 2: two ANT+ masters broadcasting dummy data so the fenix
- * can pair on the workbench before the bike link exists.
+ * ldi_bridge: two ANT+ masters (Bicycle Power 0x0B and Bike Speed/Cadence
+ * 0x79) fed through the Phase 1 pipeline (ldi_state -> csc_converter).
+ *
+ * Data sources:
+ *   - Phase 2 bench feed: synthetic LDI updates (CONFIG_LDI_BRIDGE_DUMMY_FEED,
+ *     default y) so the fenix can pair on the workbench without a bike.
+ *   - Phase 3 BLE link (CONFIG_BT, dual.conf): ldi_link.c, spec-compliant
+ *     Bosch LDI roles - GAP peripheral advertising the LDI solicitation
+ *     UUID, GATT client reading/subscribing characteristic 0xEB21.
+ *     Decoded notifications merge into ldi_state exactly like the dummy
+ *     feed does; the handler chain below is shared by both.
  *
  *   channel 0: Bicycle Power (device type 0x0B), power-only page 0x10
  *              rotation, 200 W / 90 rpm dummy, common page 82 with the
@@ -40,6 +49,7 @@
 #include "csc_converter.h"
 #include "ldi_live_data.h"
 #include "ldi_state.h"
+#include "ldi_link.h"
 
 #define CH_POWER        0u
 #define CH_BSC          1u
@@ -351,7 +361,12 @@ int main(void)
 
 	/* Phase 1 pipeline: fresh ride, and the consumer that feeds the
 	 * converter and both publishers from every merged update. */
+#ifndef CONFIG_BT
+	/* No BLE link layer in this build: the bench ride starts here.
+	 * With CONFIG_BT, ldi_link calls ldi_state_on_connected() on
+	 * link-up and ldi_state_on_disconnected() on link-down instead. */
 	ldi_state_on_connected();
+#endif
 	ldi_csc_reset();
 	last_wheel_revs = 0u;
 	last_crank_revs = 0u;
@@ -378,6 +393,17 @@ int main(void)
 	}
 	TRY(radiant_ant_channel_open(CH_POWER));
 	TRY(radiant_ant_channel_open(CH_BSC));
+
+#ifdef CONFIG_BT
+	/* Phase 3: BLE link layer (GAP peripheral + GATT client, see
+	 * ldi_link.c). Starts connectable advertising with the LDI
+	 * solicitation UUID; the eBike connects to us. ANT+ keeps
+	 * broadcasting regardless of link state. */
+	rc = ldi_link_start();
+	if (rc != 0) {
+		printk("ldi_link_start failed: %d\n", rc);
+	}
+#endif
 
 #ifdef CONFIG_LDI_BRIDGE_DUMMY_FEED
 	/* The dummy feed: one synthetic LDI update per second. */

@@ -73,17 +73,47 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   (the publisher APIs the app feeds). Per its README: add only the west
   module, never `import:` its own west.yml.
 
-## Phase 3 - LDI central
+## Phase 3 - LDI link (BLE) - IN PROGRESS
 
-- Zephyr BLE central port of BEStie's ble_ldi_c: scan for LDI service
-  0xEB20, connect, GATT discover, read char 0xEB21 once, subscribe to
-  notifications, feed decoder -> ldi_state -> csc_converter -> ANT+ masters.
-- Security: standard BLE bonding; "add component" happens in the Bosch Flow
-  app (bike pairs to the bridge; bike is GATT server, bridge is central).
-- Connection params: zero slave latency on the bike link (LDI notification
-  latency matters; BEStie enforces the same).
-- Note: RadiANT v1.3.0 ships a BLE central module (radiant_ble_central)
-  with FTMS/CPS/CSCS encoders; reuse its central plumbing where possible.
+- Roles per the Bosch LDI spec (bundled with BEStie at
+  proto/20260501_LiveDataInterface_V1_28042026.pdf): the bridge is the GAP
+  PERIPHERAL and GATT client; the eBike is the GAP central and GATT server.
+  The bike never advertises 0xEB20 - the bridge advertises connectable with
+  the LDI service UUID in the Service Solicitation AD type (spec 2.1.3.4,
+  2.1.5.3.1) and the bike connects to it. (An earlier draft of this plan
+  had the bridge as a scanning central; the spec rules that out.)
+- GATT client flow (BEStie ble_ldi_c), implemented in
+  apps/ldi_bridge/src/ldi_link.c: discover service 0xEB20 / characteristic
+  0xEB21 (128-bit base 0000xxxx-EAA2-11E9-81B4-2A2AE2DBCCE4), ATT MTU
+  exchange >= 247 initiated by us (spec 2.1.5.7.1), Data Length Update
+  >= 251 initiated by us (spec 2.1.5.7.2; eBike known issue LDI-001),
+  initial read of 0xEB21, subscribe to notifications, decode with
+  src/ldi_live_data.c -> ldi_state -> csc_converter -> ANT+ masters.
+  Decoded messages are handed from the BT RX thread to the system
+  workqueue, so the publisher chain runs on one thread.
+- Security (spec 2.1.7): the eBike initiates pairing and requests
+  encryption (mode 1 level 2, Just Works with LE Secure Connections,
+  mandatory bonding); the bridge only accepts. Bonds persist via
+  settings/FCB in the storage_partition (0xEC000). "Add component"
+  happens in the Bosch Flow app; the bridge advertises as "ldi-bridge"
+  (CONFIG_BT_DEVICE_NAME, scan response).
+- Connection params: requested 100-250 ms interval, slave latency 0,
+  3000 ms timeout (BEStie app_config.h); the eBike dictates as central.
+  Zero latency matters because the bridge must stay awake to RECEIVE
+  notifications. Advertising interval 250 ms (BEStie: longer intervals
+  cause pairing failures).
+- Reconnect (spec 2.1.6.1.3): on link loss re-enter connectable
+  advertising (with backoff); ANT+ keeps broadcasting regardless of link
+  state - never silence.
+- Radio sharing: ANT + BLE concurrent via RadiANT's MPSL gate
+  (RADIANT_BACKEND_NRF_GATE_MPSL) + CONFIG_MPSL_TIMESLOT_SESSION_COUNT=2;
+  build with dual.conf. Acceptance: fenix still pairs and receives data
+  with BLE active.
+- Bench feed stays available via CONFIG_LDI_BRIDGE_DUMMY_FEED (app
+  Kconfig, default y); suppressed at runtime while a live LDI link is up.
+- Note: RadiANT v1.3.0's radiant_ble_central is a fitness-sensor reference
+  (HR/CPS/CSC); the LDI link is written on stock Zephyr host APIs
+  following its patterns.
 
 ## Phase 4 - bring-up, tuning, ride testing
 
