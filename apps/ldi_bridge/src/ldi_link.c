@@ -43,6 +43,7 @@
 #include <zephyr/settings/settings.h>
 
 #include <zephyr/bluetooth/bluetooth.h>
+#include <zephyr/bluetooth/byteorder.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/bluetooth/hci_types.h>
@@ -88,8 +89,12 @@ static const struct bt_uuid_128 ldi_chrc_uuid = BT_UUID_INIT_128(
 
 /* ---- advertising data ---------------------------------------------------
  * Main PDU (31 bytes legacy): flags (3) + solicited 128-bit UUID (18).
- * The device name rides in the scan response; the eBike connects based on
- * the solicitation UUID, the Flow app shows the name when scanning. */
+ * The device name and the GAP appearance ride in the scan response; the
+ * eBike connects based on the solicitation UUID. BEStie (advertising.c):
+ * the Bosch Flow app shows the device icon on the 'add component' screen
+ * only when BOTH appearance and name are present in the scan response,
+ * and the eBike UI matches the icon on the appearance category (spec
+ * 2.2) - hence Cycling Computer, same value as BEStie. */
 static const uint8_t adv_solicit_data[] = {
 	BT_UUID_128_ENCODE(0x0000EB20, 0xEAA2, 0x11E9, 0x81B4, 0x2A2AE2DBCCE4),
 };
@@ -100,6 +105,8 @@ static const struct bt_data ldi_ad[] = {
 static const struct bt_data ldi_sd[] = {
 	BT_DATA(BT_DATA_NAME_COMPLETE, CONFIG_BT_DEVICE_NAME,
 		sizeof(CONFIG_BT_DEVICE_NAME) - 1),
+	BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE,
+		      BT_BYTES_LIST_LE16(BT_APPEARANCE_CYCLING_COMPUTER)),
 };
 
 static const struct bt_le_adv_param ldi_adv_param = {
