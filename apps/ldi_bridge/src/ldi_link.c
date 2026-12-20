@@ -21,7 +21,8 @@
  *     (mode 1 level 2, Just Works with LE Secure Connections, mandatory
  *     bonding); the accessory only accepts. Bonds persist via settings/FCB.
  *   - Reconnect (spec 2.1.6.1.3): on link loss the accessory re-enters the
- *     GAP connectable mode, i.e. re-advertises and waits for the eBike.
+ *     GAP connectable mode, i.e. re-advertises and waits for the eBike,
+ *     with a bounded backoff on repeatedly short-lived links.
  *
  * GATT flow and connection parameters follow BEStie (GPL-3.0,
  * src/ble/ble_ldi_c, src/ble/advertising.c, src/config/app_config.h):
@@ -70,6 +71,14 @@ static const struct bt_uuid_128 ldi_chrc_uuid = BT_UUID_INIT_128(
  * than 250 ms result in pairing failure with the eBike. */
 #define LDI_ADV_INTERVAL_UNITS   400u
 
+/* Reconnect backoff (spec 2.1.6.1.3 re-advertise): a link that survived
+ * LDI_LINK_STABLE_MS resets the streak; every shorter drop doubles the
+ * re-advertising delay, capped at LDI_ADV_RESTART_MAX_MS. */
+#define LDI_ADV_RESTART_BASE_MS  250u
+#define LDI_ADV_RESTART_MAX_MS   5000u
+#define LDI_LINK_STABLE_MS       30000u
+#define LDI_DROP_STREAK_MAX      4u
+
 /* Spec 2.1.5.7: ATT MTU >= 247 and LE data length >= 251. tx_max_time for
  * 251 octets at 1M PHY: (251 + 14) * 8 us. */
 #define LDI_ATT_MTU              247u
@@ -103,6 +112,8 @@ static const struct bt_le_adv_param ldi_adv_param = {
 
 static struct bt_conn *bike_conn;
 static struct k_work_delayable adv_work;
+static int64_t connected_at;
+static unsigned int drop_streak;
 
 /* GATT client flow state for the current connection. */
 static uint16_t svc_end_handle;
@@ -116,6 +127,15 @@ static bool subscribed;
 
 static void kick_flow(void);
 static int start_advertising(void);
+
+/* Re-advertising delay for the current drop streak: base delay doubled
+ * per consecutive short-lived link, capped. */
+static uint32_t adv_restart_delay_ms(void)
+{
+	uint32_t delay = LDI_ADV_RESTART_BASE_MS << MIN(drop_streak, LDI_DROP_STREAK_MAX);
+
+	return MIN(delay, LDI_ADV_RESTART_MAX_MS);
+}
 
 /* GATT callbacks, defined below kick_flow(). */
 static uint8_t on_read(struct bt_conn *conn, uint8_t err,
@@ -422,7 +442,7 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 
 	if (err) {
 		printk("ldi_link: connect failed (0x%02x), re-advertising\n", err);
-		k_work_reschedule(&adv_work, K_MSEC(250));
+		k_work_reschedule(&adv_work, K_MSEC(LDI_ADV_RESTART_BASE_MS));
 		return;
 	}
 	if (bt_conn_get_info(conn, &info) != 0 ||
@@ -432,6 +452,9 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 
 	printk("ldi_link: eBike connected\n");
 	bike_conn = bt_conn_ref(conn);
+	connected_at = k_uptime_get();
+	/* A pending re-advertising restart must not fire while connected. */
+	k_work_cancel_delayable(&adv_work);
 	mtu_done = false;
 	discovery_done = false;
 	secured = false;
@@ -455,16 +478,33 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 
 static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 {
+	uint32_t delay;
+	int64_t up_ms;
+
 	if (conn != bike_conn) {
 		return;
 	}
-	printk("ldi_link: disconnected (reason 0x%02x), re-advertising\n", reason);
+
+	/* Backoff: a link that survived LDI_LINK_STABLE_MS was stable and
+	 * resets the streak; every shorter drop doubles the re-advertising
+	 * delay (bounded). */
+	up_ms = k_uptime_get() - connected_at;
+	if (up_ms >= LDI_LINK_STABLE_MS) {
+		drop_streak = 0u;
+	} else if (drop_streak < LDI_DROP_STREAK_MAX) {
+		drop_streak++;
+	}
+	delay = adv_restart_delay_ms();
+
+	printk("ldi_link: disconnected (reason 0x%02x, up %d ms), "
+	       "re-advertising in %u ms (drop streak %u)\n",
+	       reason, (int)up_ms, delay, drop_streak);
 	bt_conn_unref(bike_conn);
 	bike_conn = NULL;
 	ldi_state_on_disconnected();
 
 	/* Spec 2.1.6.1.3: reconnect by re-entering the GAP connectable mode. */
-	k_work_reschedule(&adv_work, K_MSEC(250));
+	k_work_reschedule(&adv_work, K_MSEC(delay));
 }
 
 static void on_security_changed(struct bt_conn *conn, bt_security_t level,

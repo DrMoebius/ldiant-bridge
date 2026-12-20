@@ -230,6 +230,15 @@ static void feed_tick(struct k_work *work)
 
 	ARG_UNUSED(work);
 
+#ifdef CONFIG_BT
+	/* A live bike link owns the state; never overwrite real LDI data
+	 * with the synthetic bench ride. */
+	if (ldi_state_is_connected()) {
+		k_work_reschedule(&feed_work, K_MSEC(FEED_PERIOD_MS));
+		return;
+	}
+#endif
+
 	/* A synthetic LDI notification, shaped exactly like a decoded one. */
 	memset(&msg, 0, sizeof(msg));
 	msg.has_speed = true;

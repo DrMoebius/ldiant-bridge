@@ -14,5 +14,8 @@ config LDI_BRIDGE_DUMMY_FEED
 	  ldi_state, so the ANT+ masters broadcast a dummy ride on the bench
 	  without a bike connected. Phase 3 builds with this off (n) and lets
 	  the BLE link's decoded LDI notifications be the only data source.
+	  With the BLE link layer built in (CONFIG_BT), the synthetic feed is
+	  additionally suppressed at runtime while a live LDI link is up, so
+	  it can never overwrite real bike data.
 
 source "Kconfig.zephyr"
