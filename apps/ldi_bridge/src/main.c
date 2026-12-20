@@ -14,7 +14,9 @@
  * com.bosch.ebike.LiveData message into ldi_state, and the registered handler
  * feeds csc_converter and the RadiANT publishers from the merged state.
  * Replacing the synthetic message with decoded BLE notifications in Phase 3
- * needs no change here.
+ * needs no change here. The feed is compile-time optional
+ * (CONFIG_LDI_BRIDGE_DUMMY_FEED, app Kconfig, default y) so the bench ride
+ * stays available next to the BLE link.
  *
  * Threading: the feed runs on the system workqueue; radiant_ant_on_message()
  * runs on RadiANT's event thread. Both touch the masters and publishers, so
@@ -49,11 +51,15 @@
 #define POWER_DEVNUM    12345u
 #define BSC_DEVNUM      12346u
 
-/* Dummy ride: 200 W, 90 rpm, 25.00 km/h, one synthetic LDI update a second. */
+/* Dummy ride: 200 W, 90 rpm, 25.00 km/h, one synthetic LDI update a second.
+ * Compile-time optional: CONFIG_LDI_BRIDGE_DUMMY_FEED (app Kconfig, default y)
+ * keeps the bench feed available next to the Phase 3 BLE link. */
+#ifdef CONFIG_LDI_BRIDGE_DUMMY_FEED
 #define DUMMY_POWER_W   200u
 #define DUMMY_CADENCE   90
 #define DUMMY_SPEED_100 2500u  /* 1/100 km/h */
 #define FEED_PERIOD_MS  1000u
+#endif
 
 /* Page 82 (battery) every this many data slots on the power channel. */
 #define POWER_82_EVERY  32u
@@ -73,7 +79,9 @@ static struct radiant_sensor_csc      sc;
  * event thread's page loads. */
 static K_MUTEX_DEFINE(io_lock);
 
+#ifdef CONFIG_LDI_BRIDGE_DUMMY_FEED
 static struct k_work_delayable feed_work;
+#endif
 
 /* Last values handed to the publishers, for deltas. */
 static uint64_t last_report_counts;
@@ -203,8 +211,9 @@ static void on_ldi_update(const struct ldi_live_data *merged)
 	k_mutex_unlock(&io_lock);
 }
 
-/* ---- the dummy feed ---------------------------------------------------- */
+/* ---- the dummy feed (CONFIG_LDI_BRIDGE_DUMMY_FEED) ---------------------- */
 
+#ifdef CONFIG_LDI_BRIDGE_DUMMY_FEED
 static void feed_tick(struct k_work *work)
 {
 	struct ldi_live_data msg;
@@ -223,6 +232,7 @@ static void feed_tick(struct k_work *work)
 
 	k_work_reschedule(&feed_work, K_MSEC(FEED_PERIOD_MS));
 }
+#endif
 
 /* ---- bring-up ---------------------------------------------------------- */
 
@@ -369,6 +379,7 @@ int main(void)
 	TRY(radiant_ant_channel_open(CH_POWER));
 	TRY(radiant_ant_channel_open(CH_BSC));
 
+#ifdef CONFIG_LDI_BRIDGE_DUMMY_FEED
 	/* The dummy feed: one synthetic LDI update per second. */
 	k_work_init_delayable(&feed_work, feed_tick);
 	k_work_reschedule(&feed_work, K_MSEC(FEED_PERIOD_MS));
@@ -377,5 +388,10 @@ int main(void)
 	       "dummy %u W / %d rpm / 25 km/h\n",
 	       POWER_DEVNUM, CH_POWER, BSC_DEVNUM, CH_BSC,
 	       DUMMY_POWER_W, DUMMY_CADENCE);
+#else
+	printk("ldi_bridge: power dev %u on ch %u, bsc dev %u on ch %u, "
+	       "dummy feed off (CONFIG_LDI_BRIDGE_DUMMY_FEED=n)\n",
+	       POWER_DEVNUM, CH_POWER, BSC_DEVNUM, CH_BSC);
+#endif
 	return 0;
 }

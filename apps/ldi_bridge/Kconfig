@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# ldi_bridge application Kconfig. When this file exists it becomes
+# KCONFIG_ROOT (zephyr/cmake/modules/kconfig.cmake), so it pulls in the
+# whole Zephyr/NCS tree itself via the source line at the bottom.
+
+mainmenu "ldi_bridge"
+
+config LDI_BRIDGE_DUMMY_FEED
+	bool "Synthetic bench feed (dummy LDI updates)"
+	default y
+	help
+	  Inject one synthetic com.bosch.ebike.LiveData update per second into
+	  ldi_state, so the ANT+ masters broadcast a dummy ride on the bench
+	  without a bike connected. Phase 3 builds with this off (n) and lets
+	  the BLE link's decoded LDI notifications be the only data source.
+
+source "Kconfig.zephyr"
