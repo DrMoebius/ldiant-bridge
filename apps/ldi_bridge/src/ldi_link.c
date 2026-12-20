@@ -14,7 +14,8 @@
  *     Data characteristic 0xEB21 (Read+Notify), exchange ATT MTU >= 247
  *     (spec 2.1.5.7.1), initiate the Data Length Update (spec 2.1.5.7.2;
  *     the eBike never initiates DLE itself - known issue LDI-001), read the
- *     characteristic once for initial state, subscribe to notifications and
+ *     characteristic once for initial state, subscribe to notifications
+ *     (the stack auto-discovers the CCC descriptor, see dual.conf) and
  *     decode every notification with the Phase 1 decoder into ldi_state.
  *     The eBike is the GATT server.
  *   - Security (spec 2.1.7): the eBike initiates and requests encryption
@@ -118,12 +119,15 @@ static unsigned int drop_streak;
 /* GATT client flow state for the current connection. */
 static uint16_t svc_end_handle;
 static uint16_t chrc_value_handle;
-static uint16_t ccc_handle;
 static bool mtu_done;
-static bool discovery_done;
 static bool secured;
 static bool read_done;
+static bool subscribe_pending;
 static bool subscribed;
+
+/* Discovery params the stack fills when auto-discovering the CCC on
+ * subscribe (CONFIG_BT_GATT_AUTO_DISCOVER_CCC). */
+static struct bt_gatt_discover_params ccc_disc_params;
 
 static void kick_flow(void);
 static int start_advertising(void);
@@ -254,26 +258,6 @@ static uint8_t on_discover_chrc(struct bt_conn *conn,
 	return BT_GATT_ITER_CONTINUE;
 }
 
-static uint8_t on_discover_ccc(struct bt_conn *conn,
-				const struct bt_gatt_attr *attr,
-				struct bt_gatt_discover_params *params)
-{
-	ARG_UNUSED(params);
-	if (attr == NULL) {
-		if (ccc_handle == 0u) {
-			printk("ldi_link: no CCC descriptor, disconnecting\n");
-			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-			return BT_GATT_ITER_STOP;
-		}
-		printk("ldi_link: CCC handle %u, discovery done\n", ccc_handle);
-		discovery_done = true;
-		kick_flow();
-		return BT_GATT_ITER_STOP;
-	}
-	ccc_handle = attr->handle;
-	return BT_GATT_ITER_CONTINUE;
-}
-
 static struct bt_gatt_discover_params discover_params;
 
 /* Run the next step of the GATT client flow whose preconditions hold.
@@ -336,24 +320,6 @@ static void kick_flow(void)
 		return;
 	}
 
-	if (ccc_handle == 0u) {
-		memset(&discover_params, 0, sizeof(discover_params));
-		discover_params.uuid = BT_UUID_GATT_CCC;
-		discover_params.func = on_discover_ccc;
-		discover_params.start_handle = chrc_value_handle + 1u;
-		discover_params.end_handle = svc_end_handle;
-		discover_params.type = BT_GATT_DISCOVER_DESCRIPTOR;
-		rc = bt_gatt_discover(conn, &discover_params);
-		if (rc != 0) {
-			printk("ldi_link: CCC discovery failed (%d)\n", rc);
-		}
-		return;
-	}
-
-	if (!discovery_done) {
-		return; /* CCC discovery in flight */
-	}
-
 	if (!read_done) {
 		static struct bt_gatt_read_params read_params;
 
@@ -372,19 +338,30 @@ static void kick_flow(void)
 		return;
 	}
 
-	if (!subscribed) {
+	if (!subscribed && !subscribe_pending) {
 		static struct bt_gatt_subscribe_params sub_params;
 
+		/* CCC discovery is left to the stack
+		 * (CONFIG_BT_GATT_AUTO_DISCOVER_CCC): it searches from
+		 * value_handle inclusive to end_handle, the pattern RadiANT
+		 * uses against real sensors. An explicit Find Information on
+		 * [value_handle+1, svc_end_handle] came back empty from the
+		 * eBike's GATT server. */
+		memset(&sub_params, 0, sizeof(sub_params));
 		sub_params.notify = on_notify;
 		sub_params.subscribe = on_subscribed;
 		sub_params.value_handle = chrc_value_handle;
-		sub_params.ccc_handle = ccc_handle;
+		sub_params.ccc_handle = BT_GATT_AUTO_DISCOVER_CCC_HANDLE;
+		sub_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
+		sub_params.disc_params = &ccc_disc_params;
 		sub_params.value = BT_GATT_CCC_NOTIFY;
+		subscribe_pending = true;
 		rc = bt_gatt_subscribe(conn, &sub_params);
 		if (rc == 0 || rc == -EALREADY) {
-			printk("ldi_link: subscribe requested\n");
+			printk("ldi_link: subscribe requested (CCC auto-discovery)\n");
 		} else {
 			printk("ldi_link: subscribe failed (%d)\n", rc);
+			subscribe_pending = false;
 		}
 		return;
 	}
@@ -410,9 +387,17 @@ static uint8_t on_notify(struct bt_conn *conn,
 			 struct bt_gatt_subscribe_params *params,
 			 const void *data, uint16_t length)
 {
-	ARG_UNUSED(conn);
 	ARG_UNUSED(params);
 	if (data == NULL) {
+		if (subscribe_pending) {
+			/* The stack reports a failed auto CCC discovery through
+			 * the notify callback (gatt_ccc_discover_cb). Retry on a
+			 * fresh link via the reconnect backoff. */
+			subscribe_pending = false;
+			printk("ldi_link: no CCC descriptor found, reconnecting\n");
+			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+			return BT_GATT_ITER_STOP;
+		}
 		/* Subscription dropped (unbonded disconnect). */
 		subscribed = false;
 		return BT_GATT_ITER_STOP;
@@ -425,13 +410,15 @@ static void on_subscribed(struct bt_conn *conn, uint8_t err,
 			  struct bt_gatt_subscribe_params *params)
 {
 	ARG_UNUSED(params);
+	subscribe_pending = false;
 	if (err) {
-		printk("ldi_link: subscribe failed (ATT 0x%02x)\n", err);
+		printk("ldi_link: subscribe failed (ATT 0x%02x), reconnecting\n",
+		       err);
+		bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 		return;
 	}
 	subscribed = true;
 	printk("ldi_link: notifications subscribed\n");
-	ARG_UNUSED(conn);
 }
 
 /* ---- connection callbacks ----------------------------------------------- */
@@ -459,14 +446,13 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 	/* A pending re-advertising restart must not fire while connected. */
 	k_work_cancel_delayable(&adv_work);
 	mtu_done = false;
-	discovery_done = false;
 	/* A bonded reconnect may already be encrypted at this point. */
 	secured = bt_conn_get_security(conn) >= BT_SECURITY_L2;
 	read_done = false;
+	subscribe_pending = false;
 	subscribed = false;
 	svc_end_handle = 0u;
 	chrc_value_handle = 0u;
-	ccc_handle = 0u;
 
 	/* Fresh ride: clear the merged state; the initial read restores it. */
 	ldi_state_on_connected();
