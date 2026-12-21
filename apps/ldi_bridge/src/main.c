@@ -198,7 +198,19 @@ static void on_ldi_update(const struct ldi_live_data *merged)
 		}
 		s.end = now;
 		s.dt = (uint32_t)(now - last_report_counts);
-		s.power_w = merged->rider_power;
+		/* Phase 4 item 3: when the bike reports idle - zero rider
+		 * power or zero cadence - broadcast 0 W promptly instead of
+		 * holding the last retained value through a coast. While
+		 * pedaling (cadence > 0) the measured power passes through
+		 * unchanged, so the ride-accurate power path is untouched.
+		 * stale_ms = 2500 keeps governing only total feed silence
+		 * (link loss), which is the intended last-resort hold. */
+		if (merged->rider_power == 0u ||
+		    (merged->has_cadence && merged->cadence <= 0)) {
+			s.power_w = 0u;
+		} else {
+			s.power_w = merged->rider_power;
+		}
 		s.cadence_rpm = merged->has_cadence ? (uint8_t)cadence
 			: RADIANT_PROFILE_POWER_INVALID_CADENCE;
 		last_report_counts = now;
