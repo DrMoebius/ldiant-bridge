@@ -116,6 +116,11 @@ static void load_power_page(void)
 	kind = radiant_profile_power_next(&pw, 0u, body);
 	if (kind != RADIANT_PROFILE_SLOT_IDLE) {
 		(void)radiant_ant_broadcast_message_tx(CH_POWER, sizeof(body), body);
+#ifdef CONFIG_LDI_BRIDGE_DIAG_LOG
+		printk("diag: pw page %02x %02x %02x %02x %02x %02x %02x %02x\n",
+		       body[0], body[1], body[2], body[3],
+		       body[4], body[5], body[6], body[7]);
+#endif
 	}
 	k_mutex_unlock(&io_lock);
 }
@@ -129,6 +134,11 @@ static void load_bsc_page(void)
 	kind = radiant_profile_bsc_tx_next(&bsc, body);
 	if (kind != RADIANT_PROFILE_SLOT_IDLE) {
 		(void)radiant_ant_broadcast_message_tx(CH_BSC, sizeof(body), body);
+#ifdef CONFIG_LDI_BRIDGE_DIAG_LOG
+		printk("diag: bsc page %02x %02x %02x %02x %02x %02x %02x %02x\n",
+		       body[0], body[1], body[2], body[3],
+		       body[4], body[5], body[6], body[7]);
+#endif
 	}
 	k_mutex_unlock(&io_lock);
 }
@@ -213,6 +223,18 @@ static void on_ldi_update(const struct ldi_live_data *merged)
 	radiant_profile_bsc_tx_set_wheel(&bsc, &ev);
 	radiant_sensor_csc_bsc_crank(&sc, &ev);
 	radiant_profile_bsc_tx_set_crank(&bsc, &ev);
+
+#ifdef CONFIG_LDI_BRIDGE_DIAG_LOG
+	/* Phase 4 event-time audit: one line per feed with everything the
+	 * receiver-derived speed/cadence math sees. */
+	printk("diag: feed t=%llu spd=%u cad=%d pwr=%u wrev=%u wtim=%u crev=%u ctim=%u\n",
+	       (unsigned long long)now_ms,
+	       merged->has_speed ? merged->speed : 0u,
+	       merged->has_cadence ? (int)merged->cadence : -1,
+	       merged->has_rider_power ? (unsigned)merged->rider_power : 0u,
+	       (unsigned)csc.wheel_revolutions, (unsigned)csc.wheel_event_time_csc,
+	       (unsigned)csc.crank_revolutions, (unsigned)csc.crank_event_time);
+#endif
 
 	/* Common page 82: the bridge board's own battery, not the bike's. */
 	radiant_battery_get_ant82(1u, 0u, &b);

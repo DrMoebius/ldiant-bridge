@@ -18,4 +18,14 @@ config LDI_BRIDGE_DUMMY_FEED
 	  additionally suppressed at runtime while a live LDI link is up, so
 	  it can never overwrite real bike data.
 
+config LDI_BRIDGE_DIAG_LOG
+	bool "Diagnostic logging of feeds and ANT+ page bytes"
+	default n
+	help
+	  Bench diagnostic for the Phase 4 event-time audit: log every LDI
+	  feed (timestamp, merged values, converter counters and event
+	  times) and every ANT+ page body actually broadcast, as hex.
+	  Enable via an extra conf file (see diag.conf), never in the
+	  production build - it spams the console at ~10 lines/s.
+
 source "Kconfig.zephyr"
