@@ -18,6 +18,27 @@ config LDI_BRIDGE_DUMMY_FEED
 	  additionally suppressed at runtime while a live LDI link is up, so
 	  it can never overwrite real bike data.
 
+config LDI_BRIDGE_WHEEL_CIRC_MM
+	int "Virtual wheel circumference, mm (transport encoding only)"
+	default 2200
+	range 1000 4000
+	help
+	  CANCELLATION NOTE - read before touching this value.
+	  We do not measure wheel revolutions; we SYNTHESIZE them from the
+	  LDI speed: revs = integral(speed) / C, with C this constant.
+	  The receiver multiplies revs by ITS OWN wheel-size setting, so
+	  any MATCHED pair (C here == head-unit wheel size) cancels
+	  exactly in both distance and speed:
+	      receiver distance = integral(speed) * C_receiver / C
+	  The constant is pure transport encoding, not a calibration. Its
+	  value is arbitrary while both sides match; the ground truth is
+	  the bike's own LDI speed reporting, not GPS. Do not "fix" it
+	  against GPS and do not auto-cal - that would bake a GPS
+	  underread into the watch. Set the head unit's wheel size
+	  manually to the same number (default: 2200 mm).
+	  Side effect: the u16 rev counter wraps at 65536 * C
+	  (144 km at 2200 mm) - no practical concern.
+
 config LDI_BRIDGE_DIAG_LOG
 	bool "Diagnostic logging of feeds and ANT+ page bytes"
 	default n

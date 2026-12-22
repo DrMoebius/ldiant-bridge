@@ -22,8 +22,29 @@
 /* below this speed we consider bike to be stationary */
 #define SPEED_STATIONARY_THRESHOLD_KPH 1.0f
 
-/* virtual wheel circumference in meters. Roughly in 29 inch MTB wheel range. */
-static const float wheel_circumference_m = 2.20f;
+/* Virtual wheel circumference. PURE TRANSPORT ENCODING - read before
+ * touching: we do not measure wheel revolutions, we SYNTHESIZE them from
+ * the LDI speed (revs = integral(speed) / C with C this constant), and the
+ * receiver multiplies revs by ITS OWN wheel-size setting. Any MATCHED pair
+ * (C here == head-unit wheel size) therefore cancels exactly in both
+ * distance and speed: fenix distance = integral(speed) * C_fenix / C.
+ * The value is arbitrary while both sides match; the ground truth is the
+ * bike's own LDI speed reporting, not GPS. Do not "fix" this against GPS
+ * and do not auto-cal - that would bake a GPS underread into the watch.
+ * Set the head unit's wheel size manually to the same number.
+ * Side effect: the u16 rev counter wraps at 65536 * C (144 km at 2200 mm).
+ * Zephyr builds take C from CONFIG_LDI_BRIDGE_WHEEL_CIRC_MM (app Kconfig);
+ * host builds default to 2200 mm and can override with
+ * -DLDI_CSC_WHEEL_CIRC_MM=<mm>. */
+#ifndef LDI_CSC_WHEEL_CIRC_MM
+#ifdef CONFIG_LDI_BRIDGE_WHEEL_CIRC_MM
+#define LDI_CSC_WHEEL_CIRC_MM CONFIG_LDI_BRIDGE_WHEEL_CIRC_MM
+#else
+#define LDI_CSC_WHEEL_CIRC_MM 2200u
+#endif
+#endif
+
+static const float wheel_circumference_m = LDI_CSC_WHEEL_CIRC_MM / 1000.0f;
 
 struct ldi_csc_state {
 	float filtered_cadence_rpm;

@@ -39,7 +39,9 @@ void ldi_csc_process_speed(float speed_kph, uint64_t timestamp_ms);
 /* Current counter state, for the ANT+ master pages. */
 void ldi_csc_get(struct ldi_csc_data *out);
 
-/* Virtual wheel circumference in meters (29" MTB ballpark, BEStie default). */
+/* Virtual wheel circumference in meters. Pure transport encoding - see the
+ * cancellation note at the constant in csc_converter.c / app Kconfig
+ * (LDI_BRIDGE_WHEEL_CIRC_MM): matched constant pairs cancel exactly. */
 float ldi_csc_wheel_circumference_m(void);
 
 /* Reset all counters (e.g. on bike disconnect). */
