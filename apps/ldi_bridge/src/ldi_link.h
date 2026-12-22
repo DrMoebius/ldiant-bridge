@@ -17,4 +17,12 @@
  * after the ANT+ side is up. Only built when CONFIG_BT=y (dual.conf). */
 int ldi_link_start(void);
 
+/* True once at least one real LDI notification has been decoded on the
+ * live link. The bench dummy feed (main.c feed_tick) reads this so the
+ * synthetic ride stays off after first live contact: a brief BLE dropout
+ * mid-ride must not re-inject dummy 200 W / 25 km/h into the merged
+ * state (ride-4 evidence: 7 exact-200 W records between 262-1064 s).
+ * The latch resets only on reboot. Only built when CONFIG_BT=y. */
+bool ldi_link_live_data_seen(void);
+
 #endif /* LDI_LINK_H */

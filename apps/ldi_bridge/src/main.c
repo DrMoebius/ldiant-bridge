@@ -266,8 +266,12 @@ static void feed_tick(struct k_work *work)
 
 #ifdef CONFIG_BT
 	/* A live bike link owns the state; never overwrite real LDI data
-	 * with the synthetic bench ride. */
-	if (ldi_state_is_connected()) {
+	 * with the synthetic bench ride. Once live data has been seen the
+	 * dummy stays off even across link dropouts, so a brief mid-ride
+	 * disconnect cannot leak dummy 200 W / 25 km/h into the watch
+	 * (ride-4 evidence). Power-cycle the board to get the dummy back
+	 * for a bench session. */
+	if (ldi_state_is_connected() || ldi_link_live_data_seen()) {
 		k_work_reschedule(&feed_work, K_MSEC(FEED_PERIOD_MS));
 		return;
 	}

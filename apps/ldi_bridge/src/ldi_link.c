@@ -123,6 +123,12 @@ static struct k_work_delayable adv_work;
 static int64_t connected_at;
 static unsigned int drop_streak;
 
+/* Latch: set on the first decoded live LDI notification. main.c's dummy
+ * feed reads it so a mid-ride link dropout cannot re-enable the
+ * synthetic bench ride. Written on the RX thread, read on the system
+ * workqueue; a single byte store/load is atomic on the nRF52. */
+static bool live_data_seen;
+
 /* GATT client flow state for the current connection. */
 static uint16_t svc_end_handle;
 static uint16_t chrc_value_handle;
@@ -185,6 +191,7 @@ static void queue_ldi_message(const void *data, uint16_t length)
 		printk("ldi_link: undecodable LDI payload (%u bytes)\n", length);
 		return;
 	}
+	live_data_seen = true;
 	if (k_msgq_put(&ldi_msgq, &msg, K_NO_WAIT) != 0) {
 		printk("ldi_link: LDI queue full, dropping update\n");
 		return;
@@ -195,6 +202,11 @@ static void queue_ldi_message(const void *data, uint16_t length)
 	if (notif_count == 1u || notif_count % 100u == 0u) {
 		printk("ldi_link: %u LDI updates decoded\n", notif_count);
 	}
+}
+
+bool ldi_link_live_data_seen(void)
+{
+	return live_data_seen;
 }
 
 /* ---- GATT client flow --------------------------------------------------- */
