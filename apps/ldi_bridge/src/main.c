@@ -335,15 +335,22 @@ int main(void)
 	uint16_t bsc_period;
 	int rc;
 
-	/* The bridge board's own battery (manual input, dummy full cell on
-	 * the bench). Page 82 on the power channel reports this, never the
-	 * bike's battery_soc. */
+	/* The bridge board's own battery. Page 82 on the power channel
+	 * reports this, never the bike's battery_soc. With the polled
+	 * voltage-divider input (Phase 4 item 4) the RadiANT glue owns
+	 * soc/mv - state_init's present=true with everything else unknown
+	 * is exactly what its first poll fills in; wired/charge stay
+	 * unknown because USB power vs battery cannot be told apart from
+	 * VDDH alone. With the manual input (no divider in the devicetree)
+	 * the bench dummy full cell stays. */
 	radiant_battery_state_init(&bat);
+#if defined(CONFIG_RADIANT_BATTERY_INPUT_MANUAL)
 	bat.soc_pct = 100u;
 	bat.mv = 4200u;
 	bat.present = true;
 	bat.charge = RADIANT_BATTERY_CHARGE_IDLE;
 	bat.wired = RADIANT_BATTERY_WIRED_YES;
+#endif
 	rc = radiant_battery_set(&bat);
 	if (rc != 0) {
 		printk("radiant_battery_set failed: %d\n", rc);

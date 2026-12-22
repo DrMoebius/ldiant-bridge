@@ -18,6 +18,9 @@
  * /delete-node/ lines below sit outside &flash0.
  */
 
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/adc/nrf-saadc.h>
+
 /delete-node/ &reserved_partition_0;
 /delete-node/ &code_partition;
 /delete-node/ &storage_partition;
@@ -46,5 +49,52 @@
 			read-only;
 			reg = <0x000f4000 0x0000c000>;
 		};
+	};
+};
+
+/*
+ * Bridge-board battery (Phase 4 item 4). On this board family the cell
+ * ties to VDDH, sensed through the SAADC's built-in VDDH/5 input -
+ * the pattern of upstream Zephyr commit 3012bd7 ("boards: promicro
+ * nrf52840: Add voltage-divider based fuel-gauge") for promicro_nrf52840.
+ * Channel 0: VDDH/5 at the pin, gain 1/2 against the 0.6 V internal
+ * reference, 12 bit -> 6 V full scale at VDDH (a 4.2 V cell reads ~2866
+ * counts). The voltage-divider node models the built-in 1:5 ratio so the
+ * sensor reports VDDH directly; RadiANT's battery glue polls it at the
+ * radiant,battery chosen node and maps volts to state of charge through
+ * its Li-ion OCV table (CONFIG_RADIANT_BATTERY_INPUT_VOLTAGE).
+ * Caveat: on USB bench power VDDH follows VBUS (~5 V), on a ride it is
+ * the cell voltage - the reading says which supply is present, it cannot
+ * distinguish "full cell" from "USB connected".
+ */
+
+/ {
+	chosen {
+		radiant,battery = &vbatt;
+	};
+
+	vbatt: vbatt {
+		compatible = "voltage-divider";
+		io-channels = <&adc 0>;
+		output-ohms = <1>;
+		full-ohms = <5>;
+	};
+};
+
+&adc {
+	/* This Zephyr version does not apply the adc-controller binding's
+	 * cell consts, so the channel child node needs them stated here
+	 * (same pattern as boards/nordic/thingy53). */
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1_2";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,vref-mv = <600>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+		zephyr,input-positive = <NRF_SAADC_VDDHDIV5>;
 	};
 };
