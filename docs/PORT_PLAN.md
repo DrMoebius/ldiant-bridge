@@ -62,10 +62,13 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   - Bike Speed (BSC 0x79): wheel revolutions + event time.
   - Common battery page on the POWER master only: the BRIDGE BOARD's
     battery (bike battery_soc goes to the debug log only - the Kiox already
-    shows it, and sensor battery does not reach the FIT file anyway).
-    Not on the 0x79 speed channel: RadiANT's combined page fills every
-    message slot, so it has no background rotation for page 82. Decided:
-    battery on the speed sensor is not needed.
+    shows it). Corrected 2026-12-22: sensor battery DOES reach the FIT
+    file - device_info.battery_voltage records the page 82 voltage (ride
+    FITs show it, e.g. 4.199 V from the old dummy). Not on the 0x79 speed
+    channel: RadiANT's combined page fills every message slot, so it has
+    no background rotation for page 82. Decided: battery on the speed
+    sensor is not needed; the fenix shows battery status on the power
+    sensor only.
 - RadiANT references for this phase (v1.3.0 has no samples/csc_sensor):
   radiant/samples/hr_transmitter (master TX pattern), apps/power_meter
   (ANT+ bike power master), radiant/src/radiant_radio_*.c (radio backends),
@@ -73,7 +76,7 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   (the publisher APIs the app feeds). Per its README: add only the west
   module, never `import:` its own west.yml.
 
-## Phase 3 - LDI link (BLE) - IN PROGRESS
+## Phase 3 - LDI link (BLE) - DONE (ride-tested)
 
 - Roles per the Bosch LDI spec (bundled with BEStie at
   proto/20260501_LiveDataInterface_V1_28042026.pdf): the bridge is the GAP
@@ -115,10 +118,80 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   (HR/CPS/CSC); the LDI link is written on stock Zephyr host APIs
   following its patterns.
 
-## Phase 4 - bring-up, tuning, ride testing
+- Note: RadiANT v1.3.0's radiant_ble_central is a fitness-sensor reference
+  (HR/CPS/CSC); the LDI link is written on stock Zephyr host APIs
+  following its patterns.
+- Outcome (2026-12-21/22): bonded link with the bike, notifications decoded
+  at 2.5-4.3 Hz, four real commutes recorded on the fenix. Ride evidence:
+  distance -0.1% vs Bosch, power corr 0.95-0.98 with identical max power,
+  zero ANT+ dropouts. The dummy feed is suppressed while the live link is
+  up, and since 7c23f19 it never resumes after first live contact (brief
+  mid-ride dropouts used to leak dummy 200 W records into the ride's power
+  history - 7 exact-200 W records in one ride).
 
-- Filter constants and page rates under real rides; dropout/reconnect
-  handling; power draw.
+## Phase 4 - bring-up, tuning, ride testing - IN PROGRESS
+
+Scoreboard (2026-12-22, HEAD 98a3cde):
+
+- Item 2 wheel circumference: DONE, ride-verified (baa25e5).
+  CONFIG_LDI_BRIDGE_WHEEL_CIRC_MM (default 2200 mm) is pure transport
+  encoding - revs are synthesized from LDI speed, so a MATCHED pair
+  (converter constant == fenix wheel size setting) cancels exactly in
+  distance and speed. The fenix wheel size must be set to 2200 mm
+  manually. Ride-verified: fenix 7.92 km = Bosch 7.92 km.
+- Item 3 stale power coasting: DONE, ride-verified (0a5b929). main.c
+  forces 0 W when the bike reports idle (rider_power == 0 or cadence <= 0);
+  stale_ms = 2500 now governs only total feed silence. Stale power after
+  stopping went from 25 s to 3 s max on ride 3.
+- Item 4 bridge battery: DONE, bench-verified (98a3cde). SAADC channel 0
+  on the built-in VDDH/5 divider (upstream Zephyr commit 3012bd7 pattern
+  for promicro_nrf52840) -> voltage-divider node at the radiant,battery
+  chosen node -> RadiANT's glue polls it (at boot, then every 60 s) and
+  maps volts to state of charge through its Li-ion OCV table. Page 82 on
+  the POWER channel only. Caveats: on USB power VDDH follows VBUS
+  (~4.85 V measured on the bench), so the reading cannot distinguish USB
+  from a full cell - on a ride it is the cell voltage; the fenix shows
+  the status ("good" at 100% SOC) on the power sensor, and the speed
+  sensor never shows a battery.
+- Dummy feed leak: FIXED (7c23f19). feed_tick used to re-enable the dummy
+  on any brief BLE dropout, leaking dummy 200 W / 25 km/h into the ride
+  (7 exact-200 W records in ride 4; 2-6 in the other recent rides). A
+  live_data_seen latch now keeps the dummy off after first live contact;
+  power-cycling the board restores it for bench sessions. The latch path
+  itself is not yet exercised against a real dropout.
+- Item 1 event times: speed PROVEN accurate - ratio median 1.000, corr
+  0.987 vs Bosch on ride 4. The suspected "speed freeze" was a FIT
+  misreading, not a firmware bug: enhanced_altitude raw/1000 (444-464 m
+  of valley elevation) looks deceptively like m/s; the real speed is
+  record field 73 (enhanced_speed). Legacy field 6 is absent on this
+  fenix and session/lap speed summaries are invalid - verify unknown FIT
+  field IDs against the profile before interpreting them.
+  OPEN: cadence underread -8 rpm vs Bosch while pedaling (corr ~0.6-0.7) -
+  suspect the crank event-time path (CADENCE_TIMEOUT_MS = 4500; the fast
+  path primes +1 crank rev back-dated one period).
+
+Open threads for the next testing round:
+
+- Cadence underread (-8 rpm vs Bosch) - investigate the crank event-time
+  path in csc_converter.c.
+- Fast-path resume transient: after a feed gap > 1.5 s (SPEED_TIMEOUT_MS)
+  the converter primes +1 rev back-dated only one period, so the
+  event-time jump spans the whole gap (bench: 1646 ticks for 1 rev ->
+  implied 4.93 km/h vs fed 22.75). Small robustness fix sketched, not
+  implemented.
+- Dummy-latch dropout test: connect the bike, force a brief link loss,
+  confirm no dummy 200 W reaches the watch.
+- A longer ride (rides so far are ~20-25 min commutes).
+- Capture hygiene: USB log lines are LOST when nobody reads the port -
+  start `cat /dev/cu.usbmodem*` before the session. One capture showed a
+  ~123 s byte-loss hole at the bike-connect transition (mid-line cut;
+  suspected USB CDC buffer overflow at the connect printk burst).
+
+State at pause (2026-12-22): HEAD 98a3cde, commits local (pushed via VS
+Code). The board runs the DIAG build of HEAD (diag logging on; over the
+air identical to production - previous rides ran on diag builds without
+issue). Rebuild production with `-DEXTRA_CONF_FILE="dual.conf"` before
+riding if the console spam is unwanted.
 
 ## Known non-goals
 
