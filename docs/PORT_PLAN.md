@@ -284,3 +284,31 @@ is a validation, not a debugging session.
 
 GPL-3.0-or-later (BEStie-derived code ported: csc_converter, state mgr).
 Proto file stays Apache-2.0 (Bosch). See README.md Credits section.
+
+## Appendix - resuming on this Mac (environment notes, 2026-12-22)
+
+- Toolchain env (west is NOT on PATH in a fresh shell):
+  TC=/opt/nordic/ncs/toolchains/fa36dcc52a
+  export PATH=$TC/bin:$TC/usr/bin:$TC/opt/bin:$TC/opt/zephyr-sdk/gnu/arm-zephyr-eabi/bin:$PATH
+  export ZEPHYR_TOOLCHAIN_VARIANT=zephyr
+  export ZEPHYR_SDK_INSTALL_DIR=$TC/opt/zephyr-sdk
+- Build (workspace /opt/nordic/ncs/v3.4.3 is healthy; sdk-nrf sits on
+  the v3.4.3 tag - a "failed manifest import" error from some other
+  tool is NOT this workspace):
+  cd /opt/nordic/ncs/v3.4.3 && west build -b promicro_nrf52840/nrf52840/uf2 \
+    ~/git/ldiant-bridge/apps/ldi_bridge -d ~/git/ldiant-bridge/build/ldi_bridge \
+    -- -DEXTRA_CONF_FILE="dual.conf"
+  (append ";diag.conf" for the diagnostic build; the UF2 lands at
+  build/ldi_bridge/ldi_bridge/zephyr/zephyr.uf2)
+- Flash: double-tap reset, then copy the UF2 onto /Volumes/NICENANO;
+  the drive disappearing means the board rebooted into the app.
+- Console log: /dev/cu.usbmodem101 on this Mac; capture with
+  `timeout N cat /dev/cu.usbmodem101 > file` IMMEDIATELY - log lines
+  are lost when nobody reads the port.
+- FIT files: the fenix is read over MTP, not USB mass storage. Tools
+  installed on this Mac: libmtp (brew; mtp-files / mtp-getfile) and
+  python fitparse. Activities live in GARMIN/Activity; pull with
+  `mtp-getfile <file-id> out.fit`. FIT reminders: real speed is record
+  field 73 (enhanced_speed), legacy field 6 is absent, enhanced_altitude
+  raw/1000 mimics m/s (the false "freeze"), and device_info.
+  battery_voltage records our page 82 voltage.
