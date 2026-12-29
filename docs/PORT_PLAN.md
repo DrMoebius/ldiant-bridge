@@ -129,7 +129,7 @@ as a Zephyr module pinned at v1.3.0 in west.yml (NCS v3.4.3).
   mid-ride dropouts used to leak dummy 200 W records into the ride's power
   history - 7 exact-200 W records in one ride).
 
-## Phase 4 - bring-up, tuning, ride testing - IN PROGRESS
+## Phase 4 - bring-up, tuning, ride testing - CODE-COMPLETE (known issues below carry forward)
 
 Scoreboard (2026-12-22, HEAD 98a3cde):
 
@@ -192,6 +192,86 @@ Code). The board runs the DIAG build of HEAD (diag logging on; over the
 air identical to production - previous rides ran on diag builds without
 issue). Rebuild production with `-DEXTRA_CONF_FILE="dual.conf"` before
 riding if the console spam is unwanted.
+
+## Phase 5 - power management + second-bike support - PLANNED, ON HOLD
+
+Status 2026-12-22: plan received from the Vibe Work assistant; NO code
+written yet. On hold until bench verification is possible again (user
+resumes in a few days). Commits happen only after bench verification,
+per the rules below. When resuming, start with workstream 1.
+
+Baseline (do not regress): Phase 4 code-complete and ride-tested (see
+scoreboard above). Power -0.1% bias, corr 0.95-0.98 vs Bosch; distance
+-0.1% (matched 2200 mm pair); speed corr 0.987, ratio 1.000 (no speed
+bug - the "freeze" was a FIT field misread); zero radio dropouts.
+Cadence ~8 rpm low vs Bosch: known, low priority, OUT of scope here.
+
+Workstream 1 - ANT+ broadcast gating (land first, lowest risk):
+- Open channels at boot as today; stop transmitting ride pages when
+  there is no data source (no live LDI link AND no dummy feed).
+  CONFIG_LDI_BRIDGE_DUMMY_FEED=y makes the dummy a data source, so bench
+  pairing keeps working.
+- CLOSE the channels rather than broadcasting zeros (honest "sensor
+  absent" on the head unit). Resume immediately when data returns; the
+  fenix must re-find both sensors within seconds (bench-verify).
+- Mid-ride LDI dropouts must NOT stop ANT+: sustained-loss timeout as a
+  Kconfig option, default ~120 s. Design sketch: with the dummy default
+  y, boot always has a data source; a ride's source is the live link; on
+  dropout the 7c23f19 latch keeps the dummy off, so broadcast the last
+  state until the timeout, then close; data returns -> resume.
+- The gating state machine goes in src/ (host-testable), with tests/
+  coverage - not buried in main.c.
+
+Workstream 2 - duty-cycled burst sleep (Kconfig, default n until proven):
+- Observed: the cell on VDDH drained to "low" after ~1 week of powered
+  standby; LDI advertising idles ~1 mA. Target: months of battery via
+  ~2-5 uA sleep most of the time with RTC-scheduled wake.
+- Scheme: from idle (no BLE connection) sleep; RTC wakes every N seconds
+  (Kconfig burst length/period, e.g. 3 s / 30 s); during the burst
+  advertise the LDI solicitation; on BLE connection stay fully active;
+  otherwise back to sleep.
+- FEASIBILITY FLAG, spike first: on the nRF52840 the RTC is NOT a
+  System OFF wake source (the PS lists GPIO DETECT, LPCOMP ANADETECT,
+  NFC field, reset only) - true system-off + RTC wake is not achievable
+  on this chip. The ~2-5 uA target matches System ON sleep with RTC
+  wake and RAM retention, which is achievable. With the SoftDevice
+  present, system-off goes via sd_power_system_off().
+- Bench-verify: SoftDevice/RadiANT re-init across many wake cycles
+  (soak test), bike connects within one burst period, no bond loss
+  across sleep cycles, battery ADC still reports after resume, page-82
+  value sane after resume. Document expected average current and the
+  state machine in this section.
+
+Workstream 3 - second-bike support (one bike at a time):
+- The link layer is already peer-agnostic (re-advertise + per-connection
+  LDI service validation, mandatory Just Works bonding in settings/FCB).
+  Verify/bump CONFIG_BT_MAX_PAIRED >= 2 and confirm settings/FCB has
+  room for multiple bonds, so bike A's bond survives pairing bike B.
+- Audit the reconnect state machine for cross-peer state leaks:
+  drop_streak, subscribe_pending and the cached GATT handles
+  (svc_end_handle, chrc_value_handle, mtu_done, secured, read_done,
+  subscribed) are file-statics in ldi_link.c with single-peer
+  assumptions. Keep per-connection service re-discovery exactly as today.
+- DECIDE and document the new-pairing policy - USER'S CALL (trust
+  model): open acceptance (current; note the neighbor's-bike scenario)
+  vs a pairing window after boot. Document the add-a-bike procedure
+  (Flow app component flow). Bench pairing test with bike B is deferred
+  until that bike exists; everything else code-complete.
+
+Rules of engagement:
+- Each workstream = separate commits with bench verification notes in
+  the commit messages.
+- Do NOT touch: the power path, the Phase 1 pipeline merge logic, the
+  ANT+ channel configs, the cancellation-documented circumference
+  semantics. New constants/options go in Kconfig, not hardcoded.
+- Extend host unit tests (tests/, `cd tests && make test`) for anything
+  changed in the link state machine or feed gating.
+- Update this document with progress as we go.
+
+Acceptance (non-blocking): the long validation ride - hour-plus, full
+system live, FIT pair from fenix + Flow afterward, battery observed
+before/after plus standby decline rate. Design everything so that ride
+is a validation, not a debugging session.
 
 ## Known non-goals
 
